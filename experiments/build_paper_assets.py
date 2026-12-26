@@ -418,26 +418,30 @@ def fig3():
         xlim=(-0.55, 5.55),
     )
     target(c, 0.5)
+    endpoints = []
     for des, col, ls, m in zip(
         designs, [slate, red, ink], ["-", "--", ":"], ["o", "s", "^"]
     ):
         g = runtime[runtime.design == des].sort_values("B")
         d.plot(g.B, g.median_ms, color=col, ls=ls, marker=m, ms=4, lw=1.5)
         d.fill_between(g.B, g.q1_ms, g.q3_ms, color=col, alpha=0.14)
-        d.text(
-            g.B.max() + 70,
-            g.median_ms.iloc[-1] + ({"CFO": 0.85, "BOIN": -0.85}.get(des, 0)),
-            des,
-            va="center",
-            color=col,
-        )
+        endpoints.append((g.median_ms.iloc[-1], des, col))
     d.set(
         xticks=g.B,
         xlim=(150, 2700),
-        ylim=(0, 19),
+        ylim=(0, max(19, float(runtime.q3_ms.max()) * 1.18)),
         xlabel="Bootstrap replicates (B)",
         ylabel="Median ms/fit ↓",
     )
+    # Keep label centers at least 12 points apart at any runtime scale.
+    top = d.get_ylim()[1]
+    gap = 12 * top / (72 * f.get_figheight() * d.get_position().height)
+    floor = gap / 2
+    for i, (median, des, col) in enumerate(sorted(endpoints)):
+        ceiling = top - (len(endpoints) - i - 0.5) * gap
+        y = min(max(median, floor), ceiling)
+        d.text(g.B.max() + 70, y, des, va="center", color=col)
+        floor = y + gap
     legend(
         f,
         handles
