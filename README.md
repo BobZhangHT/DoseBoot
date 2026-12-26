@@ -88,7 +88,7 @@ Generated simulation outputs are written under `results/` and LaTeX tables under
 
 ## Contact, citation, and license
 
-Authors: Hengtao Zhang (Guangdong Ocean University), Yuanke Qu (Guangdong Ocean University), and Xiaoya Xu (Shenzhen Polytechnic University, corresponding author). For code questions or bug reports, open an issue on GitHub at https://github.com/BobZhangHT/DoseBoot.
+Authors: Hengtao Zhang (Guangdong Ocean University), Yuanke Qu (Guangdong Ocean University), and Xiaoya Xu (Shenzhen Polytechnic University, corresponding author: xuxiaoya@szpu.edu.cn). For code questions or bug reports, open an issue on GitHub at https://github.com/BobZhangHT/DoseBoot.
 
 ```bibtex
 @article{zhang2026doseboot,
