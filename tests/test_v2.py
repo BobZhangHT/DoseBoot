@@ -70,7 +70,9 @@ def test_joint_stage1_reference(kappa):
     n = np.array([3, 0, 6, 9])
     data = (n, [0, 0, 1, 3], [1, 0, 4, 5], [0, 0, 1, 2])
     c = bp.BOIN12Config(0.35, 0.25, 6)
-    s = bp.doseboot_phase12(*data, c, B=37, n_stage1=4, seed=83, kappa=kappa)
+    s = bp.doseboot_phase12(
+        *data, c, B=37, n_stage1=4, seed=83, kappa=kappa, shrink_eff=False
+    )
     np.testing.assert_array_equal(np.bincount(s.group_idx), [10, 9, 9, 9])
     base = bp.build_phase12_plugin(*data, 0.35, 0.25, kappa_t=kappa)
     np.testing.assert_array_equal(base, s.plugin)
@@ -96,9 +98,9 @@ def test_joint_stage1_reference(kappa):
     assert s.q_eff.bc_shrink == s.q_eff.bc_raw_shrink
     for eb in [True, False]:
         single = bp.bootpsi_phase12(*data, c, B=37, two_stage=False, eb_eff=eb)
-        np.testing.assert_allclose(
-            single.curves[0], bp.build_phase12_plugin(*data, 0.35, 0.25, eb_eff=eb)
-        )
+        assert single.efficacy_shrinkage == 0.0
+        np.testing.assert_array_equal(single.efficacy_shrinkage_weights, np.zeros(len(n)))
+        np.testing.assert_allclose(single.curves[0], bp.build_phase12_plugin(*data, 0.35, 0.25))
 
 
 @pytest.mark.parametrize("design,a,b", [("BOIN", 0.05, 0.05), ("CFO", 0.7, 1.3)])
@@ -195,8 +197,9 @@ def test_score_replays(design):
         np.testing.assert_allclose(item.bootstrap_z, z, atol=1e-12)
         lo, hi = np.quantile(z, [alpha / 2, 1 - alpha / 2])
         mid = (lo + hi) / 2
-        half = max((hi - lo) / 2, norm.ppf(1 - alpha / 2))
         m = item.m_eff
+        floor = norm.ppf(1 - alpha / 2) * np.sqrt(m / max(m - 1.0, 1.0))
+        half = max((hi - lo) / 2, floor)
         raw = item.raw / scale
         for interval, bounds in (
             (item.primary_ci, (mid + half, mid - half)),

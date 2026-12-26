@@ -88,7 +88,9 @@ def _carry(n, q):
     j = np.flatnonzero(n)
     if not len(j):
         return q
-    nearest = j[np.argmin(abs(np.arange(len(n))[:, None] - j), axis=1)]
+    nearest = np.argmin(abs(np.arange(len(n))[:, None] - j), axis=1)
+    if q.shape[-1] == len(n):  # Full grid rather than treated columns only.
+        nearest = j[nearest]
     return q[..., nearest]
 
 
@@ -117,27 +119,37 @@ def _isotonic(values, weights):
 
 
 def _pool(n, x, target_e):
-    """Compute the common James-Stein shrinkage target and weight once from observed data."""
+    """Estimate DerSimonian-Laird pooling weights from observed response rates."""
     j = n > 0
-    pooled = x.sum() / n.sum() if j.any() else target_e
-    if j.sum() <= 3:
-        return pooled, 0.0
-    chi2 = np.sum(n[j] * (x[j] / n[j] - pooled) ** 2) / max(
-        pooled * (1 - pooled), 1e-12
-    )
-    return pooled, min(1.0, (j.sum() - 3) / max(chi2, 1e-12))
+    nj, xj = n[j].astype(float), x[j].astype(float)
+    M, jp = float(nj.sum()), int(j.sum())
+    qbar = float(xj.sum()) / M if M > 0 else float(target_e)
+    bk = np.zeros(len(n), dtype=float)
+    if jp <= 1:
+        return qbar, bk
+    v0 = max(qbar * (1.0 - qbar), 1e-12)
+    qj = xj / nj
+    Q = float(np.sum(nj * (qj - qbar) ** 2)) / v0
+    C = (M - float(np.sum(nj**2)) / M) / v0
+    tau2 = max(0.0, (Q - (jp - 1)) / max(C, 1e-12))
+    bk[j] = v0 / (v0 + nj * tau2)
+    return qbar, bk
 
 
 def _joint_curves(n, v, target_t, k, pooled, weight, backend, delta=0.5, eps=0.01):
     p = _tox_curves(n, v[..., 2:].sum(-1), target_t, k, backend, delta, eps)
-    j = np.flatnonzero(n)
-    if j.size:
+    j = n > 0
+    if j.any():
         denom = v[..., ::2] + v[..., 1::2]
         q = np.divide(
             v[..., 1::2], denom, out=np.full_like(denom, pooled), where=denom > 0
         )
-        nearest = np.abs(np.arange(len(n))[:, None] - j).argmin(axis=1)
-        q0, q1 = np.moveaxis((1 - weight) * q[:, nearest] + weight * pooled, -1, 0)
+        w_j = np.asarray(weight, float)
+        if w_j.ndim == 1:
+            w_j = w_j[j][None, :]
+        q0, q1 = np.moveaxis(q, -1, 0)
+        q0 = _carry(n, (1.0 - w_j) * q0 + w_j * pooled)
+        q1 = _carry(n, (1.0 - w_j) * q1 + w_j * pooled)
     else:
         q0 = q1 = pooled
     return np.stack(((1 - p) * (1 - q0), (1 - p) * q0, p * (1 - q1), p * q1), axis=-1)
@@ -288,11 +300,12 @@ def _summary(n, y, x, z, doses, truth, alpha, kind, config, groups, scores=None)
         return tuple(sorted((scale * lo, scale * hi)))
 
     critical = quant(z)
-    # Keep the bootstrap midpoint and floor the half-span at the normal critical value.
+    # Preserve the replay midpoint and apply the Bessel correction to the floor only.
     q_lo, q_hi = critical
     z_mid = 0.5 * (q_lo + q_hi)
     z_norm = float(norm.ppf(1 - alpha / 2))
-    z_half = max(0.5 * (q_hi - q_lo), z_norm)
+    z_floor = z_norm * np.sqrt(m / max(m - 1.0, 1.0))
+    z_half = max(0.5 * (q_hi - q_lo), z_floor)
     z_crit_floored = (z_mid - z_half, z_mid + z_half)
     ci = Record(
         score_cc=score_interval(raw[0], z_crit_floored),
@@ -517,19 +530,20 @@ def doseboot_phase12(
     k = _weight(kappa, kappa_t, smoothed)
     if shrink_eff is None:
         shrink_eff = two_stage if eb_eff is None else eb_eff
-    pooled, weight = _pool(n, x, c.target_e)
-    if not shrink_eff:
-        weight = 0.0
+    pooled, weights = _pool(n, x, c.target_e)
+    if not (two_stage and shrink_eff):
+        weights.fill(0.0)
     m = n[n > 0]
+    shrinkage = float(weights[dose - 1]) if dose > 0 else (
+        float(weights[n > 0].mean()) if m.size else 0.0
+    )
     base = (_cells(n, y, x, z)[n > 0] + k / 2) / (m[:, None] + 2 * k)
-    pi = _joint_curves(
-        n, base[None], c.target_t, k, pooled, 0 if two_stage else weight, backend
-    )[0]
+    pi = _joint_curves(n, base[None], c.target_t, k, pooled, 0.0, backend)[0]
     curves = pi[None]
     if two_stage:
         draws = np.random.default_rng(seed).multinomial(m, base, size=(g, len(m)))
         v = (draws + k / 2) / (m[:, None] + 2 * k)
-        curves = _joint_curves(n, v, c.target_t, k, pooled, weight, backend)
+        curves = _joint_curves(n, v, c.target_t, k, pooled, weights, backend)
     prob, _ = probabilities(curves.reshape(-1, 4), None, None, 0, "binary")
     prob = prob.reshape(3, g, len(n)).transpose(1, 0, 2)
     s = batch(
@@ -544,7 +558,8 @@ def doseboot_phase12(
         group_idx=idx,
     )
     result = DoseBoot12Result(
-        efficacy_shrinkage=weight,
+        efficacy_shrinkage=shrinkage,
+        efficacy_shrinkage_weights=weights,
         curves=curves,
         group_idx=idx,
         **_stability(s, dose, pi),

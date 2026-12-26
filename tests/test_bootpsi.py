@@ -254,21 +254,48 @@ def test_weighted_pool_and_logit_extension():
     )
 
 
-@pytest.mark.parametrize("j", range(4))
-def test_pool_no_shrinkage_for_at_most_three_observed_doses(j):
+@pytest.mark.parametrize("j", range(6))
+def test_pool_flat_rates(j):
     from bootpsi.bootstrap import _pool
 
     n = np.array([10] * j + [0] * (5 - j))
     pooled, weight = _pool(n, n // 2, 0.25)
     assert pooled == (0.5 if j else 0.25)
-    assert weight == 0.0
+    np.testing.assert_array_equal(weight, (n > 0).astype(float) if j > 1 else np.zeros(5))
+
+
+@pytest.mark.parametrize("toxic", [False, True])
+def test_unequal_pooling_and_carry(toxic):
+    n = np.array([6, 0, 12])
+    x = np.array([0, 0, 12])
+    y = n if toxic else np.zeros_like(n)
+    data = (n, y, x, x if toxic else y, bp.BOIN12Config(0.35, 0.25, 6))
+    r = bp.doseboot_phase12(*data, B=40)
+    # Q = 18, C = 36, tau^2 = 17/36 and v0 = 2/9.
+    weights = r.efficacy_shrinkage_weights
+    np.testing.assert_allclose(weights, [8 / 110, 0, 8 / 212])
+    assert 0 < weights[2] < weights[0] < 1
+    assert bool(r.selected) != toxic
+    expected = weights[[0, 2]].mean() if toxic else weights[r.selected - 1]
+    assert r.efficacy_shrinkage == expected
+    unshrunk = bp.doseboot_phase12(*data, B=40, shrink_eff=False)
+    np.testing.assert_array_equal(unshrunk.efficacy_shrinkage_weights, np.zeros(3))
+    assert unshrunk.efficacy_shrinkage == 0.0
+    w = weights[[0, 0, 2], None]
+
+    def conditional(pi):
+        return pi[..., 1::2] / (pi[..., ::2] + pi[..., 1::2])
+
+    np.testing.assert_allclose(
+        conditional(r.curves), (1 - w) * conditional(unshrunk.curves) + w * (2 / 3)
+    )
 
 
 @pytest.mark.parametrize("j", [4, 5])
 def test_shrinkage_observed_flat_and_peaked(j):
     c = bp.BOIN12Config(0.35, 0.25, 10)
     # One all-response dose and j-1 zero-response doses give chi-square = 10j.
-    for x, weight in [([4] * j, 1), ([10] + [0] * (j - 1), (j - 3) / (10 * j))]:
+    for x, weight in [([4] * j, 1), ([10] + [0] * (j - 1), (j - 1) / (10 * j))]:
         data = ([10] * j, [0] * j, x, [0] * j, c)
         r = bp.doseboot_phase12(*data, B=80)
         unshrunk = bp.doseboot_phase12(*data, B=80, shrink_eff=False)
