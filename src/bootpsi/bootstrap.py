@@ -281,15 +281,21 @@ def _summary(n, y, x, z, doses, truth, alpha, kind, config, groups, scores=None)
     def quant(v):
         return np.quantile(v, [alpha / 2, 1 - alpha / 2])
 
-    def score_interval(observed, critical, cc=0.0):
+    def score_interval(observed, critical):
         low, high = critical
-        lo = solve_score_bound(max(0, observed - cc), m, high)
-        hi = solve_score_bound(min(1, observed + cc), m, low)
+        lo = solve_score_bound(observed, m, high)
+        hi = solve_score_bound(observed, m, low)
         return tuple(sorted((scale * lo, scale * hi)))
 
     critical = quant(z)
+    # Keep the bootstrap midpoint and floor the half-span at the normal critical value.
+    q_lo, q_hi = critical
+    z_mid = 0.5 * (q_lo + q_hi)
+    z_norm = float(norm.ppf(1 - alpha / 2))
+    z_half = max(0.5 * (q_hi - q_lo), z_norm)
+    z_crit_floored = (z_mid - z_half, z_mid + z_half)
     ci = Record(
-        score_cc=score_interval(raw[0], critical, 0.25 / m),
+        score_cc=score_interval(raw[0], z_crit_floored),
         score=score_interval(raw[0], critical),
     )
 

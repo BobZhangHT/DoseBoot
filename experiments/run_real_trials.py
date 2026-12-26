@@ -253,7 +253,7 @@ def report(data, backends):
         "Dose 0 means no selection. Probabilities and BSSI include all replays.",
         "Rates use 0-1 and utility uses 0-100. Ranges span feasible joint tables.",
         "DoseBoot corrects raw estimates for selection bias.",
-        "All endpoints use the continuity-corrected adaptive Wilson interval.",
+        "All endpoints use the span-floored adaptive Wilson interval.",
     ]
 
     def fmt(pair):

@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.stats import norm
 
 import bootpsi as bp
 from bootpsi import _backend, _numba_kernels
@@ -163,9 +164,10 @@ def test_score_replays(design):
     pytest.importorskip("numba")
     n, y = [3, 6, 9], [0, 1, 3]
     joint = design == "BOIN12"
+    alpha = 0.1
 
     def fit(backend):
-        opts = {"B": 127, "seed": 51, "backend": backend, "alpha": 0.1}
+        opts = {"B": 127, "seed": 51, "backend": backend, "alpha": alpha}
         if joint:
             return bp.bootpsi_phase12(
                 n, y, [1, 4, 5], [0, 1, 2], bp.BOIN12Config(0.35, 0.25, 6), **opts
@@ -191,18 +193,17 @@ def test_score_replays(design):
             item.bootstrap_m_eff / np.clip(target * (1 - target), 1e-6, 0.25)
         )
         np.testing.assert_allclose(item.bootstrap_z, z, atol=1e-12)
-        hi, lo = np.quantile(z, [0.95, 0.05])
+        lo, hi = np.quantile(z, [alpha / 2, 1 - alpha / 2])
+        mid = (lo + hi) / 2
+        half = max((hi - lo) / 2, norm.ppf(1 - alpha / 2))
         m = item.m_eff
         raw = item.raw / scale
-        expected = sorted(
-            [
-                bp.solve_score_bound(max(0, raw - 0.25 / m), m, hi),
-                bp.solve_score_bound(min(1, raw + 0.25 / m), m, lo),
-            ]
-        )
-        np.testing.assert_allclose(
-            item.primary_ci, scale * np.array(expected), atol=1e-12
-        )
+        for interval, bounds in (
+            (item.primary_ci, (mid + half, mid - half)),
+            (item.score, (hi, lo)),
+        ):
+            expected = sorted(scale * bp.solve_score_bound(raw, m, v) for v in bounds)
+            np.testing.assert_allclose(interval, expected, rtol=0, atol=1e-12)
         np.testing.assert_array_equal(item.primary_ci, other.primary_ci)
         assert item.bc_raw == pytest.approx(
             np.clip(item.raw - item.bootstrap_errors.mean(), 0, scale)
