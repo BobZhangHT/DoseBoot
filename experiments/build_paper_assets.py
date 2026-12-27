@@ -268,7 +268,7 @@ def fig1():
             Line2D([], [], color=c, ls=ls, marker=m, lw=w, ms=5)
             for c, ls, m, w, *_ in (styles[k] for k in comparators)
         ],
-        ["Naive (Wilson)", "Design (PAVA)", "Fixed-m Boot", "DoseBoot"],
+        ["Naive (Wilson)", "Design (PAVA/Beta)", "Fixed-m Boot", "DoseBoot"],
     )
     return f
 
@@ -538,7 +538,7 @@ def fig4():
         )
         c.text(3, base + 3, head, va="center", weight="bold")
     c.set_yticks(
-        [0, 1, 2, 4, 5, 6], ["DoseBoot", "Post", "Wilson", "DoseBoot", "PAVA", "Wilson"]
+        [0, 1, 2, 4, 5, 6], ["DoseBoot", "Post", "Wilson", "DoseBoot", "PAVA/Beta", "Wilson"]
     )
     c.set(
         xticks=range(0, 81, 20),
@@ -707,12 +707,17 @@ def line(*cells):
 
 def table(name, title, fmt, header, rows, note):
     body = "\n".join(rows)
-    tabcolsep = {"tab3_real_trials": 1, "tabS4_full_cells": 0.9}.get(name, 2)
+    size = r"\scriptsize" if name == "tabS4_full_cells" else r"\footnotesize"
+    tabcolsep = {
+        "tab3_real_trials": 1.5,
+        "tabS4_full_cells": 1.6,
+        "tabS5_boin12_tox_util": 1.8,
+    }.get(name, 2)
     text = rf"""\begin{{table}}[htbp]
 \centering
 \caption{{{title}}}
 \label{{tab:{name.split("_")[0][3:]}}}
-\footnotesize
+{size}
 \setlength{{\tabcolsep}}{{{tabcolsep}pt}}
 \renewcommand{{\arraystretch}}{{1.10}}
 \begin{{tabular*}}{{\linewidth}}{{@{{\extracolsep{{\fill}}}}{fmt}@{{}}}}
@@ -763,7 +768,7 @@ def summaries(phase):
             method = {
                 "cp": "Naive (Clopper--Pearson)",
                 "naive": "Naive (Wald)" if e == util else "Naive (Wilson)",
-                "design": "Design (Post)" if phase else "Design (PAVA)",
+                "design": "Design (Post)" if phase else "Design (PAVA/Beta)",
                 "fixed": "Fixed-$m$ Boot",
                 "unsmooth": "Unsmoothed Boot",
                 "single": "Single-Stage Boot",
@@ -802,11 +807,14 @@ def summaries(phase):
     ) + rf" across {ids[0]}--{ids[-1]} ($N\in\{{{ns}\}}$, {g.n_outer.sum():,} trials)."
     note = "Rows give equally weighted averages across simulation cells"
     note += (
-        r" ($\phi_T = 0.35, \phi_E = 0.25$). Bias, RMSE, and width use the 0--1 scale for rates and 0--100 for utility. "
+        r" ($\phi_T = 0.35, \phi_E = 0.25$). "
+        r"Design (Post) uses marginal $\mathrm{Beta}(1, 1)$ posteriors for binary rates and a $\mathrm{Beta}(1, 1)$ posterior on the sum of standardized patient utilities as the quasi-event count for utility. "
+        r"Bias, RMSE, and width use the 0--1 scale for rates and 0--100 for utility. "
         r"Abbreviations follow Table~\ref{tab:1}. "
         if phase
-        else ". Lower and upper denote percentages of trials where the true value fell below the lower limit or above the upper limit. "
-        "BSSI is the mean bootstrap selection stability index on 0--1; dashes indicate uncomputed values. "
+        else ". Design (PAVA/Beta) pairs a weighted isotonic point estimate with an equal-tailed marginal Beta credible interval using Beta(0.05, 0.05) for BOIN and Beta(0.30, 0.70) for CFO. "
+        "Lower and upper denote percentages of trials where the true value fell below the lower limit or above the upper limit. "
+        "BSSI is the mean bootstrap selection stability index on 0--1; dashes indicate values not reported. "
     )
     note += rf"Maximum cell coverage MCSE was {100 * max_se:.2f} percentage points."
     head = line(
@@ -842,7 +850,7 @@ def interval(g, prefix, scale):
     lo = span(g[f"{prefix}_lo"], scale)
     hi = span(g[f"{prefix}_hi"], scale)
     if "--" in lo or "--" in hi:
-        return rf"\shortstack{{[{lo},\\{hi}]}}"
+        return rf"{{\renewcommand{{\arraystretch}}{{0.95}}\begin{{tabular}}[c]{{@{{}}r@{{}}}}[{lo},\\{hi}]\end{{tabular}}}}"
     return f"[{lo}, {hi}]"
 
 
@@ -851,16 +859,20 @@ def clinical():
     max_mcse = 0.0
     for t in ["Temab-A", "Dalpi+Chid"]:
         title = (
-            r"Dalpiciclib + chidamide (observed overlap $z=(0,0,1,0)$)"
+            r"Dalpiciclib + chidamide (observed overlap $\mathbf{z}=(0,0,1,0)^\top$)"
             if t == "Dalpi+Chid"
             else f"{t} ({len(trial(t, True))} feasible joint tables)"
         )
+        if t == "Dalpi+Chid":
+            rows.append(r"\addlinespace[4pt]")
         rows.append(rf"\multicolumn{{9}}{{@{{}}l}}{{\textit{{{title}}}}} \\")
         for e, design in [
             (tox, "BOIN DLT"),
             (eff, "BOIN12 ORR"),
             (util, "BOIN12 Utility"),
         ]:
+            if t == "Temab-A" and e != tox:
+                rows.append(r"\addlinespace[2pt]")
             phase = e != tox
             g = trial(t, phase, estimand=e)
             s = trial(t, phase, "single_stage_boot", estimand=e)
@@ -899,7 +911,9 @@ def clinical():
             r"\shortstack{DoseBoot\\BSSI}",
         ),
         rows,
-        "Rates and BSSI are percentages; utility uses 0--100. For Temab-A, ranges span the minimum and maximum estimate or limit across the four feasible joint tables. "
+        "Rates and BSSI are percentages; utility uses 0--100. "
+        "Design denotes the isotonic toxicity estimate under BOIN and the marginal posterior mean under BOIN12; Naive intervals use Wilson limits for binary rates and Wald limits for utility. "
+        "For Temab-A, ranges span the minimum and maximum estimate or limit across the four feasible joint tables. "
         f"Maximum cluster-adjusted BSSI MCSE across displayed primary analyses was {100 * max_mcse:.2f} percentage points.",
     )
 
@@ -936,7 +950,7 @@ def truths():
             "Target",
         ),
         rows,
-        r"$\rho_{TE}$ is the latent Gaussian copula correlation. BOIN12 uses $\phi_T = 0.35, \phi_E = 0.25$.",
+        r"Phase I target minimizes $|p_k - 0.30|$; BOIN12 target maximizes expected utility $U_k$ among admissible doses ($p_k \le 0.35$, $q_k \ge 0.25$). $\rho_{TE}$ is the latent Gaussian copula correlation.",
     )
 
 
@@ -981,7 +995,7 @@ def sensitivity():
             "BSSI",
         ),
         rows,
-        r"Each setting evaluated 1,000 trials. Bias and width use 0--1 for rates and 0--100 for utility; $\rho_{TE}$ is the latent Gaussian copula correlation.",
+        r"Each setting evaluated 1,000 trials ($B = 1{,}000$, $G = 50$) under common random streams across $\kappa$ with non-varied parameters held at defaults ($\kappa = 0.5$, $\rho_{TE} = 0$). Bias and width use 0--1 for rates and 0--100 for utility; $\rho_{TE}$ is the latent Gaussian copula correlation.",
     )
 
 
@@ -1013,7 +1027,7 @@ def runtime_table():
             "IQR",
         ),
         rows,
-        r"Each setting measured 30 timed fits after warmup on one processor thread ($B$ replicates per fit; Q1, Q3 quartiles; IQR $= \text{Q3} - \text{Q1}$).",
+        r"Each setting measured 30 warm-run fits on one processor thread via the compiled Numba backend with precomputed CFO decision tables ($B$ replicates per fit). Quartiles (Q1, Q3) and IQR $= \text{Q3} - \text{Q1}$ were computed before rounding.",
     )
 
 
@@ -1041,11 +1055,10 @@ def full_cells():
                 rf"\multicolumn{{3}}{{c}}{{{v}}}"
                 for v in ["Naive (Wilson)", "Design", "DoseBoot"]
             ],
-            "",
-            "",
+            r"\multicolumn{2}{c}{Stability}",
         )
         + "\n"
-        + r"\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}"
+        + r"\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}\cmidrule(lr){13-14}"
         + "\n"
         + line(
             "Design",
@@ -1062,7 +1075,54 @@ def full_cells():
         "lrl" + "r" * 11,
         head,
         rows,
-        r"Entries show toxicity for BOIN and CFO (PAVA comparator) and efficacy for BOIN12 (posterior comparator). AUROC measures how well BSSI distinguishes correct selections.",
+        r"Entries show toxicity for BOIN and CFO (Design = PAVA point estimate with marginal Beta credible interval) and efficacy for BOIN12 (Design = marginal posterior summary). Target definitions follow Table~\ref{tab:S1}. AUROC measures how well BSSI distinguishes target-dose selections.",
+    )
+
+
+def boin12_tox_util_cells():
+    rows = []
+    for e, label in [(tox, r"Toxicity $p_{\rm tox}$"), (util, "Utility $U$")]:
+        if rows:
+            rows.append(r"\addlinespace")
+        naive = select(summary, "BOIN12", e, "naive")
+        cells = select(summary, "BOIN12", e, "doseboot").sort_values(["N", "scenario"])
+        for v in cells.itertuples():
+            comparator = one(naive[(naive.N == v.N) & (naive.scenario == v.scenario)])
+            rows.append(
+                line(
+                    label,
+                    v.N,
+                    v.scenario[:2],
+                    fnum(comparator.bias),
+                    fnum(v.bias),
+                    fnum(v.rmse),
+                    pct(v.coverage),
+                    pct(v.lower_noncov),
+                    pct(v.upper_noncov),
+                    fnum(v.mean_width),
+                    f"{100 * v.coverage_mcse:.2f}",
+                )
+            )
+            label = ""
+    table(
+        "tabS5_boin12_tox_util",
+        r"Scenario-specific BOIN12 toxicity and utility performance across E1--E6 ($N \in \{36, 48\}$, 2,000 trials per cell).",
+        "llrrrrrrrrr",
+        line(
+            "Endpoint",
+            "$N$",
+            "Cell",
+            rf"\shortstack{{Naive\\Bias {zero}}}",
+            rf"\shortstack{{DoseBoot\\Bias {zero}}}",
+            "RMSE " + down,
+            rf"\shortstack{{Cov. (\%)\\$\to {100 * nominal:g}$}}",
+            rf"\shortstack{{Lower\\$\to {tail:g}$}}",
+            rf"\shortstack{{Upper\\$\to {tail:g}$}}",
+            "Width " + down,
+            "MCSE",
+        ),
+        rows,
+        r"Naive comparator uses unadjusted sample proportions for toxicity and sample utility means for utility. Bias, RMSE, and width use 0--1 for toxicity and 0--100 for utility. Lower, Upper, and coverage MCSE are in percentage points.",
     )
 
 
@@ -1076,6 +1136,7 @@ if __name__ == "__main__":
     sensitivity()
     runtime_table()
     full_cells()
+    boin12_tox_util_cells()
     for obsolete in ("tabS2_sensitivity_runtime.tex", "tabS3_full_cells.tex"):
         (T / obsolete).unlink(missing_ok=True)
     export()
