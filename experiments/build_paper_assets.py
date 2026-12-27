@@ -250,7 +250,7 @@ def fig1():
     f.text(
         0.5,
         0.082,
-        "95% CI coverage error bars show ±1.96 MCSE. Shading marks 0.935–0.965.",
+        "Coverage of nominal 95% intervals; error bars show ±1.96 MCSE. Shading marks 0.935–0.965.",
         ha="center",
     )
     titles(
@@ -280,8 +280,9 @@ def fig2():
         "BOIN12 efficacy (N = 48)\nSigned bias → 0",
         "BOIN12 utility (N = 48)\nSigned bias → 0",
         "Efficacy tail noncoverage → 2.5%",
-        "Utility CI width ↓ vs. coverage",
+        "Utility interval width ↓ vs. coverage",
     )
+    a[3].title.set_fontsize(9)
     operating(a[:2], True)
     c, d = a[2:]
     for j, col in enumerate(["lower_noncov", "upper_noncov"]):
@@ -309,7 +310,7 @@ def fig2():
         yticks=[0.92, 0.94, 0.96, 0.98, 1],
         xlim=(25, 44),
         ylim=(0.907, 1.007),
-        xlabel="Mean 95% CI width ↓",
+        xlabel="Mean 95% interval width ↓",
         ylabel="Coverage → 0.95",
     )
     for k, name, x, y in [
@@ -370,7 +371,7 @@ def fig3():
     a.set(
         xlim=(0.2, 0.8),
         ylim=(0.2, 0.8),
-        xlabel="Empirical selection probability",
+        xlabel="Mean empirical reselection probability",
         ylabel="Mean bootstrap BSSI",
         xticks=np.arange(0.2, 0.81, 0.1),
     )
@@ -479,9 +480,9 @@ def fig4():
     titles(
         axes,
         f"Temab-A (JCO 2026)\nEscalation ORR at {r.dose} ↑",
-        "Temab-A · dose selection\nReselection probability ↑",
-        "Dalpiciclib + chidamide\nNat Commun 2026 · 95% CIs",
-        "Dalpiciclib + chidamide\nReselection probability ↑",
+        "Temab-A · dose selection\nReplay selection probability",
+        "Dalpiciclib + chidamide\nNat Commun 2026 · 95% intervals",
+        "Dalpiciclib + chidamide\nReplay selection probability",
     )
     for y, k in enumerate(["doseboot", "single", "design", "naive", "cp"]):
         forest(
@@ -504,7 +505,7 @@ def fig4():
         xticks=range(0, 81, 20),
         xlim=(0, 82),
         ylim=(-0.65, 5.6),
-        xlabel="Response rate (%, 95% CI)",
+        xlabel="Response rate (%, 95% interval)",
     )
     comp = src[tem]["mcrc_table3"]
     idx = comp["doses"].index(r.dose)
@@ -808,7 +809,7 @@ def summaries(phase):
     note = "Rows give equally weighted averages across simulation cells"
     note += (
         r" ($\phi_T = 0.35, \phi_E = 0.25$). "
-        r"Design (Post) uses marginal $\mathrm{Beta}(1, 1)$ posteriors for binary rates and a $\mathrm{Beta}(1, 1)$ posterior on the sum of standardized patient utilities as the quasi-event count for utility. "
+        r"Design (Post) uses a $\mathrm{Beta}(1, 1)$ prior for each binary probability and for standardized utility; given $m$ patients and event or quasi-event count $r$, the corresponding posterior or working posterior is $\mathrm{Beta}(1 + r, 1 + m - r)$. "
         r"Bias, RMSE, and width use the 0--1 scale for rates and 0--100 for utility. "
         r"Abbreviations follow Table~\ref{tab:1}. "
         if phase
@@ -867,7 +868,7 @@ def clinical():
             rows.append(r"\addlinespace[4pt]")
         rows.append(rf"\multicolumn{{9}}{{@{{}}l}}{{\textit{{{title}}}}} \\")
         for e, design in [
-            (tox, "BOIN DLT"),
+            (tox, "BOIN toxicity" if t == "Temab-A" else "BOIN DLT"),
             (eff, "BOIN12 ORR"),
             (util, "BOIN12 Utility"),
         ]:
@@ -912,6 +913,7 @@ def clinical():
         ),
         rows,
         "Rates and BSSI are percentages; utility uses 0--100. "
+        "For Temab-A, BOIN toxicity counts the DLT-like acute kidney injury observed during backfill as a toxicity event. "
         "Design denotes the isotonic toxicity estimate under BOIN and the marginal posterior mean under BOIN12; Naive intervals use Wilson limits for binary rates and Wald limits for utility. "
         "For Temab-A, ranges span the minimum and maximum estimate or limit across the four feasible joint tables. "
         f"Maximum cluster-adjusted BSSI MCSE across displayed primary analyses was {100 * max_mcse:.2f} percentage points.",
