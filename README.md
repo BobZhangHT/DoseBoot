@@ -1,10 +1,10 @@
 # DoseBoot
 
-Adaptive bootstrap post-selection inference for model-assisted phase I and phase I/II dose-finding trials (BOIN, CFO, and BOIN12).
+Adaptive bootstrap post-selection inference for model-assisted (BOIN, BOIN12) and model-free (CFO) phase I and phase I/II dose-finding trials.
 
 ## Overview
 
-Model-assisted dose-finding designs use accumulating toxicity and efficacy counts to guide cohort allocation, safety or futility elimination, and final dose recommendation. Standard fixed-sample estimates treat the selected dose and its sample size as predetermined, which introduces post-selection bias and asymmetric confidence interval tail errors.
+Model-assisted and model-free dose-finding designs use accumulating toxicity and efficacy counts to guide cohort allocation, safety or futility elimination, and final dose recommendation. Standard fixed-sample estimates treat the selected dose and its sample size as predetermined, which introduces post-selection bias and asymmetric confidence interval tail errors.
 
 DoseBoot runs three steps using only terminal counts and the locked design rules. First, it generates an ensemble of smoothed nonparametric dose-response curves that preserve toxicity monotonicity and apply DerSimonian-Laird empirical-Bayes shrinkage to sparse phase I/II efficacy counts. Second, it replays cohort allocation, stopping, and dose selection across the curve ensemble under exact BOIN, CFO, or BOIN12 rules. Third, it computes bias-corrected point estimates, one span-floored adaptive Wilson score confidence interval shared across toxicity, efficacy, and utility, and a bootstrap selection stability index (BSSI).
 
